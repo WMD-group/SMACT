@@ -626,6 +626,19 @@ def test_db_interface(tmp_path):
     assert added == 3
 
 
+def test_get_with_species_matches_charge(tmp_path):
+    sites = {"Fe3+": [[0.0, 0.0, 0.0]] * 2, "Mg2+": [[0.5, 0.5, 0.5]], "O2-": [[0.25, 0.25, 0.25]] * 4}
+    struct = SmactStructure([("Fe", 3, 2), ("Mg", 2, 1), ("O", -2, 4)], np.eye(3), sites)
+    db = StructureDB(str(tmp_path / "species.db"))
+    db.add_table("species")
+    db.add_struct(struct, "species")
+
+    # The key Fe_2_3+Mg_1_2+O_4_2- contains "Fe_" followed later by "_2+", but holds no Fe2+
+    assert db.get_with_species([("Fe", 2)], "species") == []
+    assert db.get_with_species([("Fe", 3)], "species") == [struct]
+    assert db.get_with_species([("Mg", 2), ("O", -2)], "species") == [struct]
+
+
 def test_db_rollback_on_exception(tmp_path):
     def _raise_intentional_error():
         msg = "intentional error for rollback"

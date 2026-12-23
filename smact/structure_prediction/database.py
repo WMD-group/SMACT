@@ -307,6 +307,7 @@ class StructureDB:
         vals = list(itertools.chain.from_iterable([x[0], abs(x[1]), get_sign(x[1])] for x in species))
 
         glob_form = glob.format(*vals)
+        wanted = [(x[0], x[1]) for x in species]
 
         with self as c:
             c.execute(
@@ -315,7 +316,9 @@ class StructureDB:
             )
             structs = c.fetchall()
 
-        return [SmactStructure.from_poscar(pos[0]) for pos in structs]
+        # The GLOB "*" can match across species boundaries, so it only preselects rows.
+        candidates = (SmactStructure.from_poscar(pos[0]) for pos in structs)
+        return [s for s in candidates if all(s.has_species(spec) for spec in wanted)]
 
 
 def parse_mprest(
