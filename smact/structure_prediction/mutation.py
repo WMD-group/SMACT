@@ -227,7 +227,14 @@ class CationMutator:
             structure (SmactStructure): The structure, with ``species`` already updated.
             new_labels (dict): The new species string for each replaced species string.
 
+        Raises:
+            ValueError: The structure lists the same species more than once.
+
         """
+        if len(structure.sites) < len(structure.species):
+            msg = "Each species must be listed only once in the structure."
+            raise ValueError(msg)
+
         stoics: dict[tuple[str, int], int] = {}
         for ele, charge, stoic in structure.species:
             stoics[ele, charge] = stoics.get((ele, charge), 0) + stoic
@@ -238,8 +245,12 @@ class CationMutator:
             for (ele, charge), stoic in sorted(stoics.items(), key=lambda s: (s[0][0], -s[0][1]))
         ]
 
-        # Labels may be written differently, e.g. Na+ instead of Na1+
-        new_labels = {unparse_spec(parse_spec(old)): unparse_spec(parse_spec(new)) for old, new in new_labels.items()}
+        # Labels may be written differently, e.g. Na+ instead of Na1+ or Fe0 instead of Fe
+        def label(spec: str) -> str:
+            ele, charge = parse_spec(spec)
+            return unparse_spec((ele, charge)) if charge else ele
+
+        new_labels = {label(old): label(new) for old, new in new_labels.items()}
         sites: dict[str, list[list[float]]] = {}
         for spec, coords in structure.sites.items():
             sites.setdefault(new_labels.get(spec, spec), []).extend(coords)

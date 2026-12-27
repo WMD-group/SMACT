@@ -1022,9 +1022,36 @@ def test_mutate_accepts_labels_without_one(init_species, final_species):
         assert mutated.get_spec_strs() == list(mutated.sites)
 
 
+@pytest.mark.parametrize(("init_species", "final_species"), [("Fe", "Ni"), ("Fe0", "Ni0")])
+def test_mutate_neutral_species(init_species, final_species):
+    structure = SmactStructure([("Fe", 0, 2)], np.eye(3) * 2.87, {"Fe": [[0.0, 0.0, 0.0], [1.435, 1.435, 1.435]]})
+    for mutated in (
+        CationMutator._mutate_structure(structure, init_species, final_species),
+        CationMutator._nary_mutate_structure(structure, [init_species], [final_species]),
+    ):
+        assert mutated.species == [("Ni", 0, 2)]
+        assert mutated.sites == {"Ni": structure.sites["Fe"]}
+
+
 def test_nary_mutate_repeated_species(ca_sr_titanate):
     with pytest.raises(ValueError, match="only once"):
         CationMutator._nary_mutate_structure(ca_sr_titanate, ["Ca2+", "Ca2+"], ["Sr2+", "Ba2+"])
+
+
+def test_mutate_structure_with_repeated_species():
+    structure = SmactStructure(
+        [("Ca", 2, 1), ("Ca", 2, 1), ("Sr", 2, 1), ("O", -2, 3)],
+        np.eye(3) * 4,
+        {
+            "Ca2+": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+            "Sr2+": [[2.0, 0.0, 0.0]],
+            "O2-": [[x, 1.0, 1.0] for x in range(3)],
+        },
+    )
+    with pytest.raises(ValueError, match="only once"):
+        CationMutator._mutate_structure(structure, "Ca2+", "Ba2+")
+    with pytest.raises(ValueError, match="only once"):
+        CationMutator._nary_mutate_structure(structure, ["Ca2+", "Sr2+"], ["Sr2+", "Ca2+"])
 
 
 def test_unary_substitute_keeps_all_sites(cation_mutator_data, ca_sr_titanate):
