@@ -5,6 +5,8 @@ from __future__ import annotations
 import itertools
 import json
 from copy import deepcopy
+from functools import reduce
+from math import gcd
 from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,7 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from .utilities import parse_spec
+from .utilities import parse_spec, unparse_spec
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -214,6 +216,47 @@ class CationMutator:
         return self.lambda_tab.loc[species]
 
     @staticmethod
+    def _relabel_sites(structure: SmactStructure, new_labels: dict[str, str]) -> None:
+        """
+        Relabel the sites of a structure whose species have been replaced, in place.
+
+        If a new species was already in the structure, its entries are
+        merged, so that no sites are lost.
+
+        Args:
+            structure (SmactStructure): The structure, with ``species`` already updated.
+            new_labels (dict): The new species string for each replaced species string.
+
+        Raises:
+            ValueError: The structure lists the same species more than once.
+
+        """
+        if len(structure.sites) < len(structure.species):
+            msg = "Each species must be listed only once in the structure."
+            raise ValueError(msg)
+
+        stoics: dict[tuple[str, int], int] = {}
+        for ele, charge, stoic in structure.species:
+            stoics[ele, charge] = stoics.get((ele, charge), 0) + stoic
+        # Merging can introduce a common factor, e.g. CaSrTi2O6 -> Sr2Ti2O6
+        hcf = reduce(gcd, stoics.values()) if len(stoics) < len(structure.species) else 1
+        structure.species = [
+            (ele, charge, stoic // hcf)
+            for (ele, charge), stoic in sorted(stoics.items(), key=lambda s: (s[0][0], -s[0][1]))
+        ]
+
+        # Labels may be written differently, e.g. Na+ instead of Na1+ or Fe0 instead of Fe
+        def label(spec: str) -> str:
+            ele, charge = parse_spec(spec)
+            return unparse_spec((ele, charge)) if charge else ele
+
+        new_labels = {label(old): label(new) for old, new in new_labels.items()}
+        sites: dict[str, list[list[float]]] = {}
+        for spec, coords in structure.sites.items():
+            sites.setdefault(new_labels.get(spec, spec), []).extend(coords)
+        structure.sites = {spec: sites[spec] for spec in structure.get_spec_strs()}
+
+    @staticmethod
     def _mutate_structure(
         structure: SmactStructure,
         init_species: str,
@@ -262,15 +305,7 @@ class CationMutator:
             msg = "New structure is not charge neutral."
             raise ValueError(msg)
 
-        # Sort species again
-        struct_buff.species.sort(key=lambda s: s[1], reverse=True)
-        struct_buff.species.sort(key=lambda s: s[0])
-
-        # Replace sites
-        struct_buff.sites[final_species] = struct_buff.sites.pop(init_species)
-        # And sort
-        species_strs = struct_buff._format_style("{ele}{charge}{sign}").split(" ")
-        struct_buff.sites = {spec: struct_buff.sites[spec] for spec in species_strs}
+        CationMutator._relabel_sites(struct_buff, {init_species: final_species})
 
         return struct_buff
 
@@ -298,6 +333,9 @@ class CationMutator:
 
         struct_buff = deepcopy(structure)
         init_spec_tup_list = [parse_spec(i) for i in init_species]
+        if len(set(init_spec_tup_list)) < n:
+            msg = "Each species to replace must be given only once."
+            raise ValueError(msg)
         struct_spec_tups = list(map(itemgetter(0, 1), struct_buff.species))
         # Use a set to track already-matched indices, avoiding duplicates from list.index()
         used: set[int] = set()
@@ -324,17 +362,7 @@ class CationMutator:
             msg = "New structure is not charge neutral"
             raise ValueError(msg)
 
-        # Sort species again
-        struct_buff.species.sort(key=lambda s: s[1], reverse=True)
-        struct_buff.species.sort(key=lambda s: s[0])
-
-        # Replace sites
-        for i in range(n):
-            struct_buff.sites[final_species[i]] = struct_buff.sites.pop(init_species[i])
-
-        # And sort
-        species_strs = struct_buff._format_style("{ele}{charge}{sign}").split(" ")
-        struct_buff.sites = {spec: struct_buff.sites[spec] for spec in species_strs}
+        CationMutator._relabel_sites(struct_buff, dict(zip(init_species, final_species, strict=True)))
 
         return struct_buff
 
