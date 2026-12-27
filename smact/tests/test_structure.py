@@ -1007,6 +1007,26 @@ def test_nary_mutate_overlapping_species(ca_sr_titanate, final_species, expected
     assert mutated.get_spec_strs() == list(mutated.sites)
 
 
+@pytest.mark.parametrize(("init_species", "final_species"), [("Na1+", "K+"), ("Na+", "K1+"), ("Na+", "Rb+")])
+def test_mutate_accepts_labels_without_one(init_species, final_species):
+    structure = SmactStructure(
+        [("Na", 1, 1), ("K", 1, 1), ("Cl", -1, 2)],
+        np.diag([4.0, 4.0, 8.0]),
+        {"Na1+": [[0.0, 0.0, 0.0]], "K1+": [[0.0, 0.0, 4.0]], "Cl1-": [[2.0, 2.0, 0.0], [2.0, 2.0, 4.0]]},
+    )
+    for mutated in (
+        CationMutator._mutate_structure(structure, init_species, final_species),
+        CationMutator._nary_mutate_structure(structure, [init_species], [final_species]),
+    ):
+        assert sum(len(coords) for coords in mutated.sites.values()) == 4
+        assert mutated.get_spec_strs() == list(mutated.sites)
+
+
+def test_nary_mutate_repeated_species(ca_sr_titanate):
+    with pytest.raises(ValueError, match="only once"):
+        CationMutator._nary_mutate_structure(ca_sr_titanate, ["Ca2+", "Ca2+"], ["Sr2+", "Ba2+"])
+
+
 def test_unary_substitute_keeps_all_sites(cation_mutator_data, ca_sr_titanate):
     results = list(cation_mutator_data["default_mutator"].unary_substitute(ca_sr_titanate, thresh=1e-3))
     assert ("Ca2+", "Sr2+") in [(old_spec, new_spec) for _, _, old_spec, new_spec in results]

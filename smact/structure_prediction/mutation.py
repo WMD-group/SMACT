@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from .utilities import parse_spec
+from .utilities import parse_spec, unparse_spec
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -238,6 +238,8 @@ class CationMutator:
             for (ele, charge), stoic in sorted(stoics.items(), key=lambda s: (s[0][0], -s[0][1]))
         ]
 
+        # Labels may be written differently, e.g. Na+ instead of Na1+
+        new_labels = {unparse_spec(parse_spec(old)): unparse_spec(parse_spec(new)) for old, new in new_labels.items()}
         sites: dict[str, list[list[float]]] = {}
         for spec, coords in structure.sites.items():
             sites.setdefault(new_labels.get(spec, spec), []).extend(coords)
@@ -320,6 +322,9 @@ class CationMutator:
 
         struct_buff = deepcopy(structure)
         init_spec_tup_list = [parse_spec(i) for i in init_species]
+        if len(set(init_spec_tup_list)) < n:
+            msg = "Each species to replace must be given only once."
+            raise ValueError(msg)
         struct_spec_tups = list(map(itemgetter(0, 1), struct_buff.species))
         # Use a set to track already-matched indices, avoiding duplicates from list.index()
         used: set[int] = set()
